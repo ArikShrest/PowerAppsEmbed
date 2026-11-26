@@ -3,6 +3,9 @@ const parameterNamePattern = /^[A-Za-z0-9_.-]+$/;
 
 function parseAppUrl(template: string): URL {
   const url = new URL(template.trim());
+  if (/\?[A-Za-z0-9_.-]+=(?:\[|%5b)/i.test(url.search.slice(1))) {
+    throw new Error('This link already has a query string. Use & before the additional parameter—for example, &RecordId=[RecordId].');
+  }
   if (url.protocol !== 'https:' || url.hostname !== 'apps.powerapps.com' ||
       url.username || url.password || (url.port && url.port !== '443')) {
     throw new Error('Use an HTTPS app URL on apps.powerapps.com.');
@@ -16,7 +19,7 @@ function parseAppUrl(template: string): URL {
       if (!parameterNamePattern.test(name)) throw new Error('Placeholder names can contain letters, numbers, dots, underscores, and hyphens.');
       return '';
     });
-    if (/[[\]]/.test(remainder)) throw new Error('Use matching brackets for each placeholder, such as [cmId].');
+    if (/[[\]]/.test(remainder)) throw new Error('Use matching brackets for each placeholder, such as [parameterName].');
   });
   return url;
 }

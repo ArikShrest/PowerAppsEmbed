@@ -6,12 +6,8 @@ const React = require('react');
 const renderer = require('react-test-renderer');
 const { act } = renderer;
 const base = 'src/webparts/powerAppsWp/components/';
-const timers = new Map();
-let nextTimer = 0;
 const windowMock = {
-  location: { href: 'https://example.com/page?cmId=30&cmApprovalId=40' },
-  setTimeout: callback => { timers.set(++nextTimer, callback); return nextTimer; },
-  clearTimeout: id => timers.delete(id)
+  location: { href: 'https://example.com/page?itemId=30&approvalId=40' }
 };
 function load(file, dependencies = {}, sandboxOverrides = {}) {
   const exports = {};
@@ -25,32 +21,54 @@ function load(file, dependencies = {}, sandboxOverrides = {}) {
   return exports;
 }
 const helpers = load('embedSettings.ts');
-const Component = load('PowerAppsWp.tsx', { './embedSettings': helpers, './PowerAppsWp.module.scss': { default: {} } }).default;
-const defaults = { appUrl: 'https://apps.powerapps.com/play/app?cmId=[cmId]&cmApprovalId=[cmApprovalId]', paramNames: '', width: '', height: '', isEditMode: true, openPropertyPane: () => {} };
+const heights = load('iframeHeight.ts', { './embedSettings': helpers });
+const responsive = load('useResponsiveIframeHeight.ts');
+const Component = load('PowerAppsWp.tsx', {
+  './embedSettings': helpers, './iframeHeight': heights, './useResponsiveIframeHeight': responsive,
+  './PowerAppsWp.module.scss': { default: {} }
+}).default;
+const defaults = { appUrl: 'https://apps.powerapps.com/play/app?itemId=[itemId]&approvalId=[approvalId]', paramNames: '', width: '', height: '', isEditMode: true, openPropertyPane: () => {} };
 let view;
 act(() => { view = renderer.create(React.createElement(Component, defaults)); });
-assert.equal(new URL(view.root.findByType('iframe').props.src).searchParams.get('cmId'), '30');
+assert.equal(new URL(view.root.findByType('iframe').props.src).searchParams.get('itemId'), '30');
 assert.equal(view.root.findByType('iframe').props.style.width, '100%');
 assert.equal(view.root.findByType('iframe').props.style.height, '70vh');
+const originalIframe = view.root.findByType('iframe');
+const originalSrc = originalIframe.props.src;
+act(() => { view.update(React.createElement(Component, { ...defaults, heightMode: 'expanded' })); });
+assert.equal(view.root.findByType('iframe'), originalIframe);
+assert.equal(originalIframe.props.src, originalSrc);
+assert.equal(originalIframe.props.style.height, '1500px');
 assert.equal(view.root.findAllByType('a').length, 0);
-assert.equal(timers.size, 1);
-act(() => { Array.from(timers.values()).forEach(callback => callback()); });
-assert.match(view.root.findByProps({ role: 'status' }).children.join(''), /Taking longer/);
-act(() => { view.root.findByType('iframe').props.onLoad(); });
-assert.equal(timers.size, 0);
 assert.equal(view.root.findAllByProps({ role: 'status' }).length, 0);
-act(() => { view.update(React.createElement(Component, { ...defaults, appUrl: 'https://apps.powerapps.com/play/other?record=[cmApprovalId]', width: '800', height: '500px' })); });
+// Exercise the rendered iframe using a generic page and exact parameter casing.
+const originalPageUrl = windowMock.location.href;
+windowMock.location.href = 'https://example.sharepoint.com/sites/Example/SitePages/AppPage.aspx?RecordId=396';
+for (const appParameter of ['RecordId', 'RecordID', 'requestId']) {
+  act(() => { view.update(React.createElement(Component, {
+    ...defaults,
+    appUrl: `https://apps.powerapps.com/play/request-app?tenantId=fixed&${appParameter}=[RecordId]`
+  })); });
+  const iframeUrl = new URL(view.root.findByType('iframe').props.src);
+  assert.equal(iframeUrl.searchParams.get(appParameter), '396');
+  assert.equal(iframeUrl.searchParams.get('tenantId'), 'fixed');
+  assert.equal(iframeUrl.searchParams.has('itemId'), false);
+}
+act(() => { view.update(React.createElement(Component, {
+  ...defaults, appUrl: 'https://apps.powerapps.com/play/request-app?RecordID=[RecordID]'
+})); });
+assert.equal(new URL(view.root.findByType('iframe').props.src).searchParams.get('RecordID'), '');
+windowMock.location.href = originalPageUrl;
+act(() => { view.update(React.createElement(Component, { ...defaults, appUrl: 'https://apps.powerapps.com/play/other?record=[approvalId]', width: '800', height: '500px' })); });
 assert.equal(new URL(view.root.findByType('iframe').props.src).pathname, '/play/other');
 assert.equal(new URL(view.root.findByType('iframe').props.src).searchParams.get('record'), '40');
 assert.equal(view.root.findByType('iframe').props.style.width, '800px');
 assert.equal(view.root.findByType('iframe').props.style.height, '500px');
-assert.match(view.root.findByProps({ role: 'status' }).children.join(''), /Loading/);
-assert.equal(timers.size, 1);
+assert.equal(view.root.findAllByProps({ role: 'status' }).length, 0);
 act(() => { view.update(React.createElement(Component, { ...defaults, appUrl: 'javascript:alert(1)' })); });
 assert.equal(view.root.findAllByType('iframe').length, 0);
 assert.equal(view.root.findAllByType('a').length, 0);
 assert.equal(view.root.findAllByProps({ role: 'alert' }).length, 1);
-assert.equal(timers.size, 0);
 act(() => { view.update(React.createElement(Component, { ...defaults, appUrl: '', isEditMode: false })); });
 assert.equal(view.root.findAllByType('button').length, 0);
 let opened = false;
@@ -58,8 +76,81 @@ act(() => { view.update(React.createElement(Component, { ...defaults, appUrl: ''
 act(() => { view.root.findByType('button').props.onClick(); });
 assert.equal(opened, true);
 act(() => { view.unmount(); });
-assert.equal(timers.size, 0);
-console.log('Component settings, loading feedback, CTA removal, responsive defaults, and cleanup checks passed.');
+console.log('Component settings, Power Apps managed loading, CTA removal, and responsive defaults checks passed.');
+
+const { resolveIframeHeight } = heights;
+const geometry = { width: 960, viewportHeight: 1080, top: 200 };
+assert.equal(resolveIframeHeight({}, '80vh', geometry), '80vh');
+assert.equal(resolveIframeHeight({ heightMode: 'fitViewport' }, '', geometry), '830px');
+assert.equal(resolveIframeHeight({ heightMode: 'fitViewport', bottomSpacing: '25' }, '', geometry), '855px');
+assert.equal(resolveIframeHeight({ heightMode: 'fitViewport', maxHeight: '700' }, '', geometry), '700px');
+assert.equal(resolveIframeHeight({ heightMode: 'fitViewport', minHeight: '900', maxHeight: '700' }, '', geometry), '900px');
+assert.equal(resolveIframeHeight({ heightMode: 'fullViewport', viewportOffset: '0' }, '', geometry), '1080px');
+assert.equal(resolveIframeHeight({ heightMode: 'fullViewport', viewportOffset: '-100' }, '', geometry), '980px');
+for (const [aspectRatio, height] of [['16:9', 540], ['16:10', 600], ['4:3', 720], ['1:1', 960], ['custom', 640]]) {
+  assert.equal(resolveIframeHeight({ heightMode: 'aspectRatio', aspectRatio, customAspectRatio: '1.5' }, '', geometry), `${height}px`);
+}
+assert.equal(resolveIframeHeight({ heightMode: 'aspectRatio' }, ''), '500px');
+assert.equal(resolveIframeHeight({ heightMode: 'expanded', expandedHeight: 'invalid' }, ''), '1500px');
+assert.equal(resolveIframeHeight({ heightMode: 'expanded', expandedHeight: '1700' }, ''), '1700px');
+console.log('Responsive height calculations, ratio presets, limits, and invalid settings checks passed.');
+
+const resizeEvents = new Map();
+const viewportEvents = new Map();
+const documentEvents = new Map();
+const frames = new Map();
+const eventTarget = events => ({
+  addEventListener: (name, listener) => events.set(name, listener),
+  removeEventListener: (name, listener) => {
+    assert.equal(events.get(name), listener);
+    events.delete(name);
+  }
+});
+let resizeObserver;
+let nextFrame = 0;
+const viewport = { ...eventTarget(viewportEvents), height: 1080, offsetTop: 0 };
+const simulatedWindow = {
+  ...windowMock, ...eventTarget(resizeEvents), visualViewport: viewport,
+  requestAnimationFrame: callback => { frames.set(++nextFrame, callback); return nextFrame; },
+  cancelAnimationFrame: id => frames.delete(id)
+};
+const simulatedHook = load('useResponsiveIframeHeight.ts', {}, {
+  window: simulatedWindow,
+  document: eventTarget(documentEvents),
+  ResizeObserver: class {
+    constructor(callback) { this.callback = callback; this.targets = []; resizeObserver = this; }
+    observe(target) { this.targets.push(target); }
+    disconnect() { this.disconnected = true; }
+  }
+});
+const ResponsiveComponent = load('PowerAppsWp.tsx', {
+  './embedSettings': helpers, './iframeHeight': heights, './useResponsiveIframeHeight': simulatedHook,
+  './PowerAppsWp.module.scss': { default: {} }
+});
+const section = {};
+const iframeNode = { parentElement: { parentElement: section }, getBoundingClientRect: () => geometry };
+act(() => {
+  view = renderer.create(React.createElement(ResponsiveComponent.default, { ...defaults, heightMode: 'fitViewport' }), {
+    createNodeMock: element => element.type === 'iframe' ? iframeNode : null
+  });
+});
+assert.deepEqual(resizeObserver.targets, [section]);
+assert.equal(view.root.findByType('iframe').props.style.height, '830px');
+assert.equal(resizeEvents.has('scroll'), false);
+viewport.height = 1000;
+resizeEvents.get('resize')();
+viewportEvents.get('resize')();
+resizeObserver.callback([]);
+assert.equal(frames.size, 1);
+const [frameId, frame] = frames.entries().next().value;
+frames.delete(frameId);
+act(() => frame());
+assert.equal(view.root.findByType('iframe').props.style.height, '750px');
+documentEvents.get('fullscreenchange')();
+act(() => view.unmount());
+assert.equal(resizeObserver.disconnected, true);
+assert.equal(resizeEvents.size + viewportEvents.size + documentEvents.size + frames.size, 0);
+console.log('Responsive measurement, event batching, and cleanup checks passed.');
 
 // The custom property-pane fields preserve validation and SPFx change notifications.
 let tooltipOpened = 0;
@@ -133,13 +224,13 @@ assert.ok(guideView.root.findAllByType('pre').length > 10);
 assert.ok(guideText.includes('Use no deep-link parameters'));
 assert.ok(guideText.includes('Use one parameter'));
 assert.ok(guideText.includes('Support several screen parameters'));
-assert.ok(guideText.includes('cmId=[recordId]'));
+assert.ok(guideText.includes('itemId=[recordId]'));
 act(() => { guideView.root.findByType(PanelStub).props.onDismiss(); });
 assert.deepEqual(revoked, ['blob:user-guide']);
 assert.equal(guideView.root.findAllByType('a').length, 0);
 act(() => { guideView.unmount(); });
 let safeView;
-act(() => { safeView = renderer.create(React.createElement(guideModule.ReadmeContent, { markdown: '# Example\n\n<script>alert(1)</script>\n\n```text\ncmId=[recordId]\n```' })); });
+act(() => { safeView = renderer.create(React.createElement(guideModule.ReadmeContent, { markdown: '# Example\n\n<script>alert(1)</script>\n\n```text\nitemId=[recordId]\n```' })); });
 assert.equal(safeView.root.findAllByType('script').length, 0);
 assert.equal(safeView.root.findByType('p').children.join(''), '<script>alert(1)</script>');
 act(() => { safeView.unmount(); });
