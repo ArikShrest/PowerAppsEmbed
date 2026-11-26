@@ -2,26 +2,18 @@ import * as React from 'react';
 import styles from './PowerAppsWp.module.scss';
 import type { IPowerAppsWpProps } from './IPowerAppsWpProps';
 import { resolveAppUrl, resolveDimension } from './embedSettings';
+import { resolveIframeHeight } from './iframeHeight';
+import { useResponsiveIframeHeight } from './useResponsiveIframeHeight';
 import welcomeImage from '../assets/welcome-light.png';
 
-interface IEmbeddedAppProps { url: string; width: string; height: string; }
-
-function EmbeddedApp({ url, width, height }: IEmbeddedAppProps): React.ReactElement {
-  const [loading, setLoading] = React.useState(true);
-  const [delayed, setDelayed] = React.useState(false);
-  React.useEffect(() => {
-    if (!loading) return;
-    const timeout = window.setTimeout(() => setDelayed(true), 20000);
-    return () => window.clearTimeout(timeout);
-  }, [loading]);
+function EmbeddedApp({ url, settings }: { url: string; settings: IPowerAppsWpProps }): React.ReactElement {
+  const iframe = React.useRef<HTMLIFrameElement>(null);
+  const geometry = useResponsiveIframeHeight(iframe, settings.heightMode, settings.layoutRevision);
+  const height = resolveIframeHeight(settings, settings.height, geometry);
   return (
     <div className={styles.appContainer}>
-      {loading && <div className={styles.appStatus} role="status" aria-live="polite">
-        {delayed ? 'Taking longer than expected. If the app does not appear, refresh the page or contact the app owner.' : 'Loading app…'}
-      </div>}
-      <iframe title="Power Apps application" src={url}
-        onLoad={() => setLoading(false)}
-        style={{ width: resolveDimension(width, '100%'), height: resolveDimension(height, '70vh') }} />
+      <iframe ref={iframe} title="Power Apps application" src={url}
+        style={{ width: resolveDimension(settings.width, '100%'), height }} />
     </div>
   );
 }
@@ -37,7 +29,7 @@ export default class PowerAppsWp extends React.Component<IPowerAppsWpProps> {
     }
     return (
       <div className={styles.powerAppsWp}>
-        {appUrl ? <EmbeddedApp key={appUrl} url={appUrl} width={this.props.width} height={this.props.height} /> : (
+        {appUrl ? <EmbeddedApp key={appUrl} url={appUrl} settings={this.props} /> : (
           <div className={styles.placeholder}>
             <img alt="" src={welcomeImage} className={styles.placeholderImage} />
             <h2>Custom PowerApps Embed</h2>

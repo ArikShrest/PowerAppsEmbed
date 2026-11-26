@@ -14,9 +14,37 @@ Use your real environment ID, app ID, and tenant ID in place of ENVIRONMENT_ID, 
 https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID
 ```
 
-The URL must use HTTPS on apps.powerapps.com. Use one ? to start the query string and & between additional parameters. In the configured App URL only, square brackets mark values to read from the SharePoint page, for example cmId=[cmId].
+The URL must use HTTPS on apps.powerapps.com. Use one ? to start the query string and & between additional parameters. In the configured App URL only, square brackets mark values to read from the SharePoint page, for example itemId=[itemId].
 
-Width and Height are optional. Width defaults to the SharePoint column width; enter 800 for 800 pixels or 80% for 80% of the column. Narrower app frames are centered. Height defaults to 70vh, meaning 70% of the browser window height; enter 600 for a fixed height of 600 pixels.
+The editable parameter-list field has been removed. Configure all forwarding directly in **App URL** using `parameterName=[pageParameterName]`. **Automatically detected page parameters** is a read-only list that updates automatically; you do not need to enter the names anywhere else.
+
+To add a record parameter to an existing Power Apps link:
+
+1. Keep the existing link and fixed values, including tenantId and sourcetime if present.
+2. Append `&RecordId=[RecordId]` when the link already contains `?`. Use `?RecordId=[RecordId]` only if there is no query string yet.
+3. Confirm that the detected list shows `RecordId`, then save and publish the SharePoint page.
+4. Share the page link with an actual value, such as `AppPage.aspx?RecordId=396`. If that page link already has query parameters, append `&RecordId=396` instead. Power Apps can read the forwarded value with `Param("RecordId")`.
+
+Match capitalization exactly: `[RecordId]` reads `RecordId`, not `recordId`. Placeholders belong in App URL; shared SharePoint links contain actual values.
+
+If the settings show **This link already has a query string. Use & before the additional parameter—for example, &RecordId=[RecordId].**, change the extra `?` before the new parameter to `&`:
+
+```text
+Incorrect: ...?tenantId=TENANT_ID&sourcetime=123?RecordId=[RecordId]
+Correct:   ...?tenantId=TENANT_ID&sourcetime=123&RecordId=[RecordId]
+```
+
+Width is optional and defaults to the SharePoint column width. Enter 800 for 800 pixels or 80% for 80% of the column. Narrower app frames are centered.
+
+Under **Responsive Height Settings**, choose a mode and save or publish the SharePoint page when the preview looks right.
+
+- **Fixed Height** uses a pixel value. New web parts start at 800 pixels. Existing saved heights still work, and a blank height uses 70% of the browser window height.
+- **Fit Browser Viewport** fits the app below its top edge in the visible browser viewport. Bottom spacing reserves 50 pixels below the frame by default.
+- **Full Browser Height** uses the full visible viewport minus your offset. The SharePoint page can scroll to reveal the rest of the frame.
+- **Responsive Aspect Ratio** derives height from the app's rendered width. Choose 16:9, 16:10, 4:3, 1:1, or a custom ratio such as 1.5 for 3:2.
+- **Expanded Content Height** gives long forms and dashboards a larger manually configured frame.
+
+Fit, Full, and Aspect Ratio modes have a minimum height and an optional maximum. Power Apps manages its own layout and may scroll internally. The web part cannot measure content inside the Power Apps iframe. For a responsive canvas app, turn off **Scale to fit**, **Lock aspect ratio**, and **Lock orientation** in Power Apps Studio. Use `App.Width` and `App.Height` for screens that should match the app viewport, and configure containers, forms, and galleries to adapt to that space.
 
 ## 2. Use no deep-link parameters
 
@@ -26,10 +54,10 @@ App URL:
 https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID
 ```
 
-Parameter Names: leave blank. Open this SharePoint page normally:
+The detected page parameter list shows none. Open this SharePoint page normally:
 
 ```text
-https://[Domain].sharepoint.com/sites/Dev/SitePages/Complaint-Management.aspx
+https://[Domain].sharepoint.com/sites/Dev/SitePages/AppPage.aspx
 ```
 
 The app receives no custom record parameters. With the StartScreen formula below, it opens DashBoardScreen. The OnStart example initializes a new complaint form, but StartScreen still determines the initial screen.
@@ -39,89 +67,89 @@ The app receives no custom record parameters. With the StartScreen formula below
 To open complaint 30 on FormScreen, set App URL to:
 
 ```text
-https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&cmId=[cmId]
+https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&itemId=[itemId]
 ```
 
-Parameter Names: you may enter cmId, or leave it blank because placeholders are detected automatically. Share this actual page link:
+The detected page parameter list shows itemId automatically from the App URL placeholder. Share this actual page link:
 
 ```text
-https://[Domain].sharepoint.com/sites/Dev/SitePages/Complaint-Management.aspx?cmId=30
+https://[Domain].sharepoint.com/sites/Dev/SitePages/AppPage.aspx?itemId=30
 ```
 
 The iframe's resolved Power Apps URL is:
 
 ```text
-https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&cmId=30
+https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&itemId=30
 ```
 
-Inside Power Apps, Param("cmId") returns the text "30". Use Value(Param("cmId")) when a numeric record ID is required. Match parameter spelling and capitalization exactly.
+Inside Power Apps, Param("itemId") returns the text "30". Use Value(Param("itemId")) when a numeric record ID is required. Match parameter spelling and capitalization exactly.
 
 ## 4. Support several screen parameters
 
 Configure a single App URL that supports all four routes:
 
 ```text
-https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&cmId=[cmId]&cmSummaryId=[cmSummaryId]&cmResearchId=[cmResearchId]&cmApprovalId=[cmApprovalId]
+https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&itemId=[itemId]&summaryId=[summaryId]&researchId=[researchId]&approvalId=[approvalId]
 ```
 
-Parameter Names: leave blank, or retain this comma-separated list (without brackets):
+The read-only detected page parameter list shows:
 
 ```text
-cmId,cmSummaryId,cmResearchId,cmApprovalId
+itemId,summaryId,researchId,approvalId
 ```
 
-The list is retained for compatibility with older versions. It does not create parameters or rename them: placeholders in App URL determine the values forwarded. There is no fixed four-parameter limit.
+This list is informational: placeholders in App URL determine the values forwarded. Existing saved parameter lists are ignored. There is no fixed four-parameter limit. Names are case-sensitive.
 
 Use one of these page links, depending on the screen you want:
 
 ```text
-Complaint-Management.aspx?cmId=30          -> FormScreen
-Complaint-Management.aspx?cmSummaryId=30   -> SummaryScreen
-Complaint-Management.aspx?cmResearchId=30  -> ResearchScreen
-Complaint-Management.aspx?cmApprovalId=30  -> OverviewScreen
+AppPage.aspx?itemId=30          -> FormScreen
+AppPage.aspx?summaryId=30   -> SummaryScreen
+AppPage.aspx?researchId=30  -> ResearchScreen
+AppPage.aspx?approvalId=30  -> OverviewScreen
 ```
 
 For the summary link, the embedded URL becomes:
 
 ```text
-https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&cmId=&cmSummaryId=30&cmResearchId=&cmApprovalId=
+https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&itemId=&summaryId=30&researchId=&approvalId=
 ```
 
 Missing parameters become empty strings. You can also pass several independent values in one page link:
 
 ```text
-Complaint-Management.aspx?cmId=30&source=Branches
+AppPage.aspx?itemId=30&source=Branches
 ```
 
-To forward source as well, add &source=[source] to App URL. In Power Apps use Param("source"). If you keep a manual list, it can be cmId,cmSummaryId,cmResearchId,cmApprovalId,source.
+To forward source as well, add &source=[source] to App URL. In Power Apps use Param("source"). The detected page parameter list updates automatically.
 
 ## 5. Passing more than one screen selector
 
 You can pass multiple values, for example:
 
 ```text
-Complaint-Management.aspx?cmId=30&cmApprovalId=45
+AppPage.aspx?itemId=30&approvalId=45
 ```
 
 Both values are forwarded. The web part does not choose a winner. Prefer sending one screen selector per link. If your app accepts several selectors, use the same priority in OnStart and StartScreen.
 
-In your original formulas, separate OnStart If statements mean the last positive parameter wins (cmApprovalId has the highest priority). StartScreen instead takes the first positive parameter (cmId has the highest priority). The example above can therefore open FormScreen but load record 45. The recommended formulas below consistently use the first positive selector: cmId, then cmSummaryId, then cmResearchId, then cmApprovalId.
+In your original formulas, separate OnStart If statements mean the last positive parameter wins (approvalId has the highest priority). StartScreen instead takes the first positive parameter (itemId has the highest priority). The example above can therefore open FormScreen but load record 45. The recommended formulas below consistently use the first positive selector: itemId, then summaryId, then researchId, then approvalId.
 
-## 6. Using recordId instead of cmId
+## 6. Using recordId instead of itemId
 
 The link ?recordId=[recordId] is a template, not a finished link. Before sharing it, replace the placeholder with an actual value:
 
 ```text
-https://[Domain].sharepoint.com/sites/Dev/SitePages/Complaint-Management.aspx?recordId=30
+https://[Domain].sharepoint.com/sites/Dev/SitePages/AppPage.aspx?recordId=30
 ```
 
-Your current Power Apps formulas read cmId, cmSummaryId, cmResearchId, and cmApprovalId. They do not read recordId. To keep the formulas unchanged, map the page parameter to cmId in App URL:
+Your current Power Apps formulas read itemId, summaryId, researchId, and approvalId. They do not read recordId. To keep the formulas unchanged, map the page parameter to itemId in App URL:
 
 ```text
-https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&cmId=[recordId]
+https://apps.powerapps.com/play/e/ENVIRONMENT_ID/a/APP_ID?tenantId=TENANT_ID&itemId=[recordId]
 ```
 
-The web part reads recordId=30 from SharePoint and sends cmId=30 to Power Apps. Parameter Names may be blank, or recordId. The name inside brackets identifies the SharePoint page value; the query key before = identifies what Power Apps receives. Alternatively, use recordId=[recordId] in App URL and change your Power Apps formulas to Param("recordId").
+The web part reads recordId=30 from SharePoint and sends itemId=30 to Power Apps. The detected page parameter list shows recordId. The name inside brackets identifies the SharePoint page value; the query key before = identifies what Power Apps receives. Alternatively, use recordId=[recordId] in App URL and change your Power Apps formulas to Param("recordId").
 
 ## 7. Power Apps: App.StartScreen
 
@@ -129,10 +157,10 @@ Select App in the Power Apps tree and set its StartScreen property. These screen
 
 ```powerfx
 If(
-    IfError(Value(Param("cmId")), 0) > 0, FormScreen,
-    IfError(Value(Param("cmSummaryId")), 0) > 0, SummaryScreen,
-    IfError(Value(Param("cmResearchId")), 0) > 0, ResearchScreen,
-    IfError(Value(Param("cmApprovalId")), 0) > 0, OverviewScreen,
+    IfError(Value(Param("itemId")), 0) > 0, FormScreen,
+    IfError(Value(Param("summaryId")), 0) > 0, SummaryScreen,
+    IfError(Value(Param("researchId")), 0) > 0, ResearchScreen,
+    IfError(Value(Param("approvalId")), 0) > 0, OverviewScreen,
     DashBoardScreen
 )
 ```
@@ -156,10 +184,10 @@ Clear(colAttachment);
 // First positive selector wins, matching StartScreen.
 With(
     {
-        detailId: IfError(Value(Param("cmId")), 0),
-        summaryId: IfError(Value(Param("cmSummaryId")), 0),
-        researchId: IfError(Value(Param("cmResearchId")), 0),
-        approvalId: IfError(Value(Param("cmApprovalId")), 0)
+        detailId: IfError(Value(Param("itemId")), 0),
+        summaryId: IfError(Value(Param("summaryId")), 0),
+        researchId: IfError(Value(Param("researchId")), 0),
+        approvalId: IfError(Value(Param("approvalId")), 0)
     },
     Set(
         varParamId,
@@ -230,11 +258,11 @@ For a gallery item whose ID is 30, a button can open the details page using:
 
 ```powerfx
 Launch(
-    "https://[Domain].sharepoint.com/sites/Dev/SitePages/Complaint-Management.aspx?cmId=" & Text(ThisItem.ID)
+    "https://[Domain].sharepoint.com/sites/Dev/SitePages/AppPage.aspx?itemId=" & Text(ThisItem.ID)
 )
 ```
 
-Use cmSummaryId, cmResearchId, or cmApprovalId in the link to choose another screen. For arbitrary text values use EncodeUrl when assembling query values. To change deep links, navigate to the new SharePoint page URL or reload it so the iframe starts with the new parameters.
+Use summaryId, researchId, or approvalId in the link to choose another screen. For arbitrary text values use EncodeUrl when assembling query values. To change deep links, navigate to the new SharePoint page URL or reload it so the iframe starts with the new parameters.
 
 ## 10. Publish and test
 

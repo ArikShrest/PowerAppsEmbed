@@ -1,6 +1,6 @@
 {
   "name": "power-apps-wp",
-  "version": "1.0.9",
+  "version": "1.0.13",
   "private": true,
   "engines": {
     "node": ">=22.14.0 <23.0.0"
@@ -9,7 +9,7 @@
     "start": "heft start --clean",
     "build": "heft build --clean",
     "clean": "heft clean",
-    "test": "node tests/embedSettings.cjs && node tests/component.cjs",
+    "test": "node tests/embedSettings.cjs && node tests/component.cjs && node tests/serve.cjs",
     "lint": "eslint src",
     "package": "heft build --clean --production && heft package-solution --production",
     "audit": "npm audit --audit-level=high",

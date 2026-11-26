@@ -23,7 +23,9 @@
     "description": { "default": "Show custom app created using PowerApps" },
     "officeFabricIconFontName": "PowerApps",
     "properties": {
-      "description": "PowerApps Embed"
+      "description": "PowerApps Embed",
+      "heightMode": "fixed",
+      "height": "800"
     }
   }]
 }

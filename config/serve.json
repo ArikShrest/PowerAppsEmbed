@@ -2,6 +2,5 @@
   "$schema": "https://developer.microsoft.com/json-schemas/spfx-build/spfx-serve.schema.json",
   "port": 4321,
   "https": true,
-  "initialPage":   
-  "https://applefcu.sharepoint.com/sites/AppleNet-Dev/SitePages/Complaint-Management.aspx"
+  "initialPage": "https://applefcu.sharepoint.com/sites/AppleNet-Dev/SitePages/Home%20Copy.aspx"
 }
